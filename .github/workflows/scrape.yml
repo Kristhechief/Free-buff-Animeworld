@@ -1,0 +1,79 @@
+name: Scrape AnimeWorld
+
+on:
+  schedule:
+    # Hourly. The scraper resolves the newest pending episode of every title first.
+    - cron: "20 * * * *"
+  workflow_dispatch:
+    inputs:
+      streams_limit:
+        description: "Max videos to resolve this run (300 default; 0 = all pending)"
+        required: false
+        default: "300"
+      refresh_streams:
+        description: "Re-resolve working streams too"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scrape-animeworld
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refresh catalog, resolve streams, build static addon
+        env:
+          STREAMS_LIMIT: ${{ inputs.streams_limit || '300' }}
+          REFRESH_STREAMS: ${{ inputs.refresh_streams || 'false' }}
+        run: |
+          EXTRA=""
+          if [ "$REFRESH_STREAMS" = "true" ]; then
+            EXTRA="--refresh-streams"
+          fi
+          python3 -u scraper/scrape.py \
+            --streams-limit "$STREAMS_LIMIT" \
+            --stream-workers 8 \
+            --retries 3 \
+            $EXTRA
+
+      - name: Commit database and static addon
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data addon
+          if git diff --cached --quiet; then
+            echo "No database or addon changes."
+            exit 0
+          fi
+          git commit -m "chore: refresh AnimeWorld database and static addon"
+          for attempt in 1 2 3; do
+            if git push; then
+              echo "Pushed changes."
+              exit 0
+            fi
+            echo "Push failed (attempt $attempt); rebasing on origin/main."
+            git fetch origin main
+            if ! git rebase -X theirs origin/main; then
+              git rebase --abort || true
+              exit 1
+            fi
+          done
+          echo "Could not push after 3 attempts." >&2
+          exit 1

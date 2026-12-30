@@ -1,0 +1,138 @@
+{
+  "id": "org.freebuff.animeworld",
+  "version": "1.0.0",
+  "name": "AnimeWorld",
+  "description": "AnimeWorld catalog and streams. Titles use stable site-owned IDs. Playable HLS links are resolved by GitHub Actions and served as static files.",
+  "types": [
+    "series",
+    "movie"
+  ],
+  "resources": [
+    "catalog",
+    "meta",
+    "stream"
+  ],
+  "idPrefixes": [
+    "aw-"
+  ],
+  "catalogs": [
+    {
+      "type": "series",
+      "id": "animeworld-latest",
+      "name": "Latest Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series",
+      "name": "All Series"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movies",
+      "name": "Movies"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-action",
+      "name": "Action Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-fantasy",
+      "name": "Fantasy Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-comedy",
+      "name": "Comedy Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-adventure",
+      "name": "Adventure Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-drama",
+      "name": "Drama Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-romance",
+      "name": "Romance Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-slice-of-life",
+      "name": "Slice of Life Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-supernatural",
+      "name": "Supernatural Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-sci-fi",
+      "name": "Sci-Fi Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-mystery",
+      "name": "Mystery Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-ecchi",
+      "name": "Ecchi Series"
+    },
+    {
+      "type": "series",
+      "id": "animeworld-series-psychological",
+      "name": "Psychological Series"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-action",
+      "name": "Action Movies"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-adventure",
+      "name": "Adventure Movies"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-fantasy",
+      "name": "Fantasy Movies"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-drama",
+      "name": "Drama Movies"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-comedy",
+      "name": "Comedy Movies"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-supernatural",
+      "name": "Supernatural Movies"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-sci-fi",
+      "name": "Sci-Fi Movies"
+    },
+    {
+      "type": "movie",
+      "id": "animeworld-movie-psychological",
+      "name": "Psychological Movies"
+    }
+  ],
+  "behaviorHints": {
+    "configurable": false
+  }
+}

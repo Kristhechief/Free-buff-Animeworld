@@ -1,0 +1,1 @@
+"""AnimeWorld Nuvio addon scraper."""
