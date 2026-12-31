@@ -37,7 +37,7 @@ from .common import (
 from .streams import video_id, video_key
 
 MANIFEST_ID = "org.freebuff.animeworld"
-ADDON_VERSION = "1.1.0"
+ADDON_VERSION = "1.2.0"
 TOP_SERIES_GENRES = 12
 TOP_MOVIE_GENRES = 8
 DESCRIPTION_LIMIT = 420
@@ -340,7 +340,8 @@ def manifest_object(catalogs: list[dict]) -> dict:
         "version": ADDON_VERSION,
         "name": SITE_NAME,
         "description": (
-            "Anime World catalog and streams. Titles use stable site-owned IDs. "
+            "Anime World catalog and streams. Catalogs come from the Anime World mirrors "
+            "with fallback. Titles use stable site-owned IDs. "
             "Playable HLS links are resolved by GitHub Actions and served as static files."
         ),
         "types": ["series", "movie"],

@@ -12,7 +12,7 @@ if __package__ in (None, ""):
 
 from scraper.build_addon import build_addon
 from scraper.catalog import refresh_catalog
-from scraper.common import DATA_DIR, read_json, INDEX_PATH
+from scraper.common import DATA_DIR, INDEX_PATH, pick_mirror, read_json, set_preferred_mirror
 from scraper.streams import refresh_streams
 
 
@@ -25,6 +25,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--skip-catalog", action="store_true", help="Skip the catalog refresh step.")
     parser.add_argument("--skip-streams", action="store_true", help="Skip stream resolution.")
     parser.add_argument("--skip-build", action="store_true", help="Skip the addon build step.")
+    parser.add_argument(
+        "--mirror",
+        default="",
+        help="Try this mirror first, e.g. https://watchanimeworld.one (default: built-in mirror list).",
+    )
     parser.add_argument("--catalog-workers", type=int, default=8, help="Concurrent title page fetches (default 8).")
     parser.add_argument("--stream-workers", type=int, default=8, help="Concurrent stream resolutions (default 8).")
     parser.add_argument("--retries", type=int, default=3, help="Network retries per request (default 3).")
@@ -71,6 +76,11 @@ def main(argv: list[str] | None = None) -> int:
     if not (do_catalog or do_streams or do_build):
         print("Nothing to do: every step was skipped.")
         return 0
+
+    if args.mirror:
+        set_preferred_mirror(args.mirror)
+    if do_catalog or do_streams:
+        pick_mirror(log=log)
 
     summary: dict = {}
     if do_catalog:

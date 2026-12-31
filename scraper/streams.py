@@ -26,7 +26,10 @@ from .common import (
     USER_AGENT,
     fetch,
     fetch_full,
+    fetch_site_full,
     inline_text,
+    is_mirror_url,
+    mirror_base,
     read_json,
     utc_now,
     write_json,
@@ -136,13 +139,66 @@ def _decode_base64(value: str) -> str:
         return ""
 
 
+def _player_links(text: str) -> list[str]:
+    """Read iframe and embed player URLs from page HTML or decoded player JSON."""
+    links: list[str] = []
+    for raw in re.findall(
+        r'<(?:iframe|embed)\b[^>]*(?:data-src|src)\s*=\s*["\']([^"\']+)["\']', text or "", re.I
+    ):
+        url = raw.strip().replace("&amp;", "&")
+        if url.startswith("//"):
+            url = "https:" + url
+        elif url.startswith("/"):
+            url = BASE_URL + url
+        if url.startswith(("http://", "https://")) and url not in links:
+            links.append(url)
+    return links
+
+
 def extract_player_candidates(html_text: str) -> dict:
-    """Find Nekomux, Zephyrix (zpp) and direct HLS players in an episode page."""
+    """Find Nekomux, Zephyrix (zpp), direct HLS and iframe players in an episode page."""
     blobs = [html_text or ""]
     for encoded in re.findall(r'<option\b[^>]*value="([A-Za-z0-9+/=]{20,})"', html_text or "", re.I)[:12]:
         decoded = _decode_base64(encoded)
         if decoded:
             blobs.append(decoded)
+
+    players: list[str] = []
+
+    def add_player(url: str) -> None:
+        url = str(url or "").strip().replace("&amp;", "&")
+        if url.startswith("//"):
+            url = "https:" + url
+        elif url.startswith("/"):
+            url = BASE_URL + url
+        if url.startswith(("http://", "https://")) and url not in players:
+            players.append(url)
+
+    def scan_blob(blob: str) -> None:
+        for link in _player_links(blob):
+            add_player(link)
+        try:
+            items = json.loads(blob)
+        except ValueError:
+            items = None
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    add_player(item.get("link") or item.get("url") or "")
+        elif isinstance(items, dict):
+            for value in items.values():
+                if isinstance(value, dict):
+                    add_player(value.get("link") or value.get("url") or "")
+                elif isinstance(value, str) and value.startswith(("http", "/")):
+                    add_player(value)
+        for raw_data in re.findall(r"[?&]data=([^&\s\"'<>]+)", blob):
+            decoded = _decode_base64(urllib.parse.unquote(raw_data))
+            if decoded:
+                blobs.append(decoded)
+                scan_blob(decoded)
+
+    for blob in list(blobs):
+        scan_blob(blob)
 
     joined = "\n".join(blobs).replace("\\/", "/").replace("\\u0026", "&")
     nekomux: list[str] = []
@@ -158,7 +214,7 @@ def extract_player_candidates(html_text: str) -> dict:
         url = match.replace("&amp;", "&")
         if url not in direct:
             direct.append(url)
-    return {"nekomux": nekomux, "zpp": zpp, "direct": direct}
+    return {"nekomux": nekomux, "zpp": zpp, "direct": direct, "players": players}
 
 
 def _nekomux_source(episode_id: str) -> tuple[dict | None, str]:
@@ -281,33 +337,61 @@ def _direct_stream(url: str, retries: int) -> tuple[dict | None, str]:
 
 def resolve_video(page_url: str, retries: int = 2) -> tuple[list[dict], str]:
     """Return (stream records, error text) for one episode or movie page."""
-    page = fetch(page_url, {"Referer": BASE_URL + "/"}, retries=retries, timeout=25)
+    page = fetch_site_full(
+        page_url, {"Referer": mirror_base(log=None) + "/"}, retries=retries, timeout=25
+    )
     if not page or page[0] != 200 or not page[1]:
         status = page[0] if page else "network error"
         return [], f"episode page failed ({status})"
     candidates = extract_player_candidates(page[1])
     errors: list[str] = []
 
-    for episode_id in candidates["nekomux"][:2]:
-        stream, error = _nekomux_stream(episode_id, page_url, retries)
-        if stream:
-            return [stream], ""
-        if error:
-            errors.append(error)
+    def try_candidates(found: dict) -> dict | None:
+        for episode_id in found.get("nekomux", [])[:2]:
+            stream, error = _nekomux_stream(episode_id, page_url, retries)
+            if stream:
+                return stream
+            if error:
+                errors.append(error)
+        for play_id in found.get("zpp", [])[:2]:
+            stream, error = _zpp_stream(play_id, page_url, retries)
+            if stream:
+                return stream
+            if error:
+                errors.append(error)
+        for direct_url in found.get("direct", [])[:2]:
+            stream, error = _direct_stream(direct_url, retries)
+            if stream:
+                return stream
+            if error:
+                errors.append(error)
+        return None
 
-    for play_id in candidates["zpp"][:2]:
-        stream, error = _zpp_stream(play_id, page_url, retries)
-        if stream:
-            return [stream], ""
-        if error:
-            errors.append(error)
+    stream = try_candidates(candidates)
+    if stream:
+        return [stream], ""
 
-    for direct_url in candidates["direct"][:2]:
-        stream, error = _direct_stream(direct_url, retries)
+    # Old-theme pages keep their players in iframe tabs. Read the iframes too.
+    for player_url in candidates.get("players", [])[:4]:
+        zpp_match = re.search(r"wp-json/zpp/v1/play\?id=([A-Za-z0-9]+)", player_url, re.I)
+        if zpp_match:
+            stream, error = _zpp_stream(zpp_match.group(1), page_url, retries)
+            if stream:
+                return [stream], ""
+            if error:
+                errors.append(error)
+            continue
+        kwargs = {"retries": min(max(retries, 1), 2), "timeout": 20}
+        player_page = (
+            fetch_site_full(player_url, {"Referer": page_url}, **kwargs)
+            if is_mirror_url(player_url)
+            else fetch_full(player_url, {"Referer": page_url}, **kwargs)
+        )
+        if not player_page or player_page[0] != 200 or not player_page[1]:
+            continue
+        stream = try_candidates(extract_player_candidates(player_page[1]))
         if stream:
             return [stream], ""
-        if error:
-            errors.append(error)
 
     if not errors:
         errors.append("no supported player in episode page")

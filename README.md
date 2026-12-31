@@ -2,6 +2,24 @@
 
 Static Nuvio/Stremio addon for **AnimeWorld** (`https://watchanimeworld.ro`). GitHub serves fixed JSON files. There is **no Worker, no proxy server, and no TMDB key**. Nuvio opens the playable HLS URL directly in its own player.
 
+### Mirrors
+
+The scraper uses the same mirror list and fallback as the Scrapper Nuvio plugin. It opens each homepage in order and uses the first real site page:
+
+1. `https://watchanimeworld.one` (main mirror, old theme)
+2. `https://watchanimeworld.ro` (current theme)
+3. `https://watchanimeworld.top` (redirects to `.one`)
+4. `https://watchanimeworld.net` (Cloudflare check)
+
+A redirect is followed, so `.top` lands on `.one` when `.one` is up. Title, episode and player pages also retry on the other mirrors. Stored URLs and IDs always use the `.ro` host, so they stay the same when the active mirror changes.
+
+Both site themes are read:
+
+- **New theme (`.ro`)**: A-Z list, `/slug/` pages, `eplister` episode list, Nekomux/ZPP players.
+- **Old theme (`.one`)**: WordPress sitemap or `/series/` and `/movies/` archives, season tabs (`data-season`/`data-post`) with `action_select_season` on `admin-ajax.php`, `lnk-blk` episode cards, iframe player tabs.
+
+Use `--mirror https://watchanimeworld.one` to try one mirror first.
+
 ## Install in Nuvio
 
 Add this manifest URL:
@@ -21,7 +39,7 @@ Search is not included. Raw GitHub can only serve fixed files, so it cannot answ
 
 ## How it works
 
-1. `scraper/catalog.py` reads the AnimeWorld A-Z index and every title page.
+1. `scraper/catalog.py` picks a working AnimeWorld mirror, then reads the A-Z index (new theme) or the sitemap and archives (old theme), then every title page.
 2. Every title gets a stable site-owned ID: `aw-0001`, `aw-0002`, and so on. Episodes use `aw-0001-s01e001`. IDs do not come from TMDB or IMDb.
 3. `scraper/streams.py` reads each episode page and resolves the player URL to a playable CDN stream.
 4. `scraper/build_addon.py` writes the static addon under `addon/`.

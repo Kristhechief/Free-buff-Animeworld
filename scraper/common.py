@@ -6,16 +6,39 @@ import html
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 BASE_URL = "https://watchanimeworld.ro"
 SITE_NAME = "Anime World"
 SITE_TAG = "animeworld"
+
+# Mirrors in try order. The Scrapper plugin tries the same mirrors in a loop
+# and uses the first one that answers with a real site page.
+#   .one  main mirror, old theme (/series/slug/, season tabs, iframe players)
+#   .ro   current mirror, new theme (/slug/, one episode list, nekomux player)
+#   .top  redirects to .one
+#   .net  sits behind a Cloudflare check and often returns 403
+MIRRORS = [
+    "https://watchanimeworld.one",
+    "https://watchanimeworld.ro",
+    "https://watchanimeworld.top",
+    "https://watchanimeworld.net",
+]
+MIRROR_HOSTS = {
+    "watchanimeworld.one",
+    "watchanimeworld.ro",
+    "watchanimeworld.top",
+    "watchanimeworld.net",
+}
+_MIRROR_LOCK = threading.Lock()
+_MIRROR_STATE: dict = {"origin": "", "checked": False}
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -191,13 +214,163 @@ def absolute_url(href: str, base: str = BASE_URL + "/") -> str:
     return urllib.parse.urljoin(base, href)
 
 
+def host_of(url: str) -> str:
+    try:
+        return urllib.parse.urlsplit(str(url or "")).netloc.lower().removeprefix("www.")
+    except ValueError:
+        return ""
+
+
+def origin_of(url: str) -> str:
+    """Return scheme://host for a URL, without a trailing slash."""
+    try:
+        parsed = urllib.parse.urlsplit(str(url or ""))
+    except ValueError:
+        return ""
+    if not parsed.netloc:
+        return ""
+    return f"{parsed.scheme or 'https'}://{parsed.netloc}"
+
+
+def is_mirror_url(url: str) -> bool:
+    return host_of(url) in MIRROR_HOSTS
+
+
 def normalize_site_url(url: str) -> str:
-    """Canonical page URL without query, fragment or trailing slash differences."""
+    """Canonical page URL without query, fragment or trailing slash differences.
+
+    Any mirror host maps to the canonical BASE_URL host, so ids and stored
+    URLs stay the same when a mirror comes or goes.
+    """
     parsed = urllib.parse.urlsplit(absolute_url(url))
+    if parsed.netloc.lower().removeprefix("www.") in MIRROR_HOSTS:
+        parsed = parsed._replace(scheme="https", netloc=urllib.parse.urlsplit(BASE_URL).netloc)
     path = parsed.path or "/"
     if not path.endswith("/"):
         path += "/"
     return urllib.parse.urlunsplit((parsed.scheme or "https", parsed.netloc, path, "", ""))
+
+
+def looks_like_site(html_text: str) -> bool:
+    """True when the page looks like the AnimeWorld site, not a parking or error page."""
+    text = str(html_text or "")
+    if len(text) < 3000:
+        return False
+    if re.search(r"wp-content|wp-admin|watchanimeworld", text, re.I):
+        return True
+    return bool(re.search(r'entry-title|lnk-blk|eplister|itemprop="url"', text, re.I))
+
+
+def site_theme(html_text: str) -> str:
+    """Return 'new' for the .ro theme, 'old' for the .one theme."""
+    text = str(html_text or "")
+    if re.search(r'class="[^"]*\beplister\b|id="pembed"|nekomux', text, re.I):
+        return "new"
+    if re.search(r"lnk-blk|data-season|class=\"[^\"]*\bepisodes\b|options-\d+|zephyr|abyss", text, re.I):
+        return "old"
+    return "new"
+
+
+def reset_mirror_cache() -> None:
+    with _MIRROR_LOCK:
+        _MIRROR_STATE["origin"] = ""
+        _MIRROR_STATE["checked"] = False
+
+
+def set_preferred_mirror(origin: str) -> None:
+    """Put a user-supplied mirror first. Empty text restores the default order."""
+    global MIRRORS
+    origin = str(origin or "").strip().rstrip("/")
+    with _MIRROR_LOCK:
+        rest = [value for value in MIRRORS if value.rstrip("/") != origin]
+        MIRRORS = ([origin] if origin else []) + rest
+        _MIRROR_STATE["origin"] = ""
+        _MIRROR_STATE["checked"] = False
+
+
+def pick_mirror(log: Callable[[str], None] | None = print, *, force: bool = False) -> str:
+    """Open each mirror homepage in order and use the first real site page.
+
+    The result is cached for the run. A redirect is followed, so .top lands on
+    .one when .one is alive. When no mirror answers, BASE_URL is used.
+    """
+    with _MIRROR_LOCK:
+        if _MIRROR_STATE["checked"] and not force and _MIRROR_STATE["origin"]:
+            return _MIRROR_STATE["origin"]
+        chosen = ""
+        for base in list(MIRRORS):
+            result = fetch_full(base.rstrip("/") + "/", retries=1, timeout=20)
+            if not result:
+                continue
+            status, body, final_url, _headers = result
+            if not (200 <= status < 300) or not looks_like_site(body):
+                continue
+            origin = origin_of(final_url) or base.rstrip("/")
+            if origin != base.rstrip("/") and log:
+                log(f"[mirror] {base} redirects to {origin}")
+            chosen = origin
+            break
+        if not chosen:
+            chosen = BASE_URL
+            if log:
+                log(f"[mirror] no mirror answered the homepage check; using {chosen}")
+        elif log:
+            log(f"[mirror] using {chosen}")
+        _MIRROR_STATE["origin"] = chosen
+        _MIRROR_STATE["checked"] = True
+        return chosen
+
+
+def mirror_base(log: Callable[[str], None] | None = None) -> str:
+    return pick_mirror(log)
+
+
+def to_mirror(url: str, origin: str = "") -> str:
+    """Move a site URL to the active mirror, keeping scheme, path and query."""
+    if not is_mirror_url(url):
+        return url
+    origin = (origin or mirror_base()).rstrip("/")
+    parsed = urllib.parse.urlsplit(url)
+    target = urllib.parse.urlsplit(origin)
+    return urllib.parse.urlunsplit(
+        (target.scheme or parsed.scheme or "https", target.netloc, parsed.path, parsed.query, parsed.fragment)
+    )
+
+
+def mirror_urls(url: str) -> list[str]:
+    """Candidate URLs for a page: active mirror first, then other mirrors."""
+    if not is_mirror_url(url):
+        return [url]
+    active = mirror_base().rstrip("/")
+    ordered: list[str] = []
+    for origin in [active] + [value for value in MIRRORS if value.rstrip("/") != active] + [BASE_URL]:
+        candidate = to_mirror(url, origin)
+        if candidate not in ordered:
+            ordered.append(candidate)
+    return ordered
+
+
+def fetch_site_full(url: str, headers: dict[str, str] | None = None, **kwargs):
+    """fetch_full() on the active mirror, then on the other mirrors."""
+    fallback = None
+    for candidate in mirror_urls(url):
+        result = fetch_full(candidate, headers, **kwargs)
+        if result and 200 <= result[0] < 300 and result[1]:
+            return result
+        if result and fallback is None:
+            fallback = result
+    return fallback
+
+
+def fetch_site_text(url: str, headers: dict[str, str] | None = None, **kwargs):
+    """Return the body for a successful (2xx) site request on any mirror."""
+    result = fetch_site_full(url, headers, **kwargs)
+    if not result:
+        return None
+    status, body, _final_url, _headers = result
+    if not 200 <= status < 300 or not body:
+        return None
+    return body
 
 
 def is_site_url(url: str) -> bool:
@@ -206,6 +379,6 @@ def is_site_url(url: str) -> bool:
     except ValueError:
         return False
     host = parsed.netloc.lower().removeprefix("www.")
-    return host == "watchanimeworld.ro" and not parsed.path.lower().endswith(
+    return host in MIRROR_HOSTS and not parsed.path.lower().endswith(
         (".jpg", ".jpeg", ".png", ".webp", ".gif", ".css", ".js")
     )

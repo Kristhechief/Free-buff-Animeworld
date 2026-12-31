@@ -3,10 +3,28 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scraper.build_addon import _poster_url, build_addon
-from scraper.catalog import parse_episodes, parse_listing_html, parse_title_html
-from scraper.common import normalize_site_url, parse_show_date, slugify
+from scraper.catalog import (
+    _sitemap_title_listing,
+    parse_episodes,
+    parse_listing_html,
+    parse_old_episodes,
+    parse_old_seasons,
+    parse_title_html,
+)
+from scraper.common import (
+    is_mirror_url,
+    normalize_site_url,
+    parse_show_date,
+    pick_mirror,
+    reset_mirror_cache,
+    set_preferred_mirror,
+    site_theme,
+    slugify,
+    to_mirror,
+)
 from scraper.streams import (
     extract_player_candidates,
     parse_master,
@@ -51,6 +69,27 @@ MOVIE_HTML = """
 """
 
 EMPTY_HTML = SERIES_HTML.split('<div class="eplister">')[0] + '<div class="eplister"><ul></ul></div></body></html>'
+
+OLD_SERIES_HTML = """
+<html><head><meta property="og:image" content="https://watchanimeworld.one/wp-content/uploads/old.jpg"></head><body>
+<h1 class="entry-title">Old Show</h1>
+<div class="entry-content">Old description.</div>
+<div class="info-content"><span><b>Status:</b> Ongoing</span><span><b>Type:</b> TV</span><span><b>Released:</b> 2023-01-05</span></div>
+<div class="genxed"><a href="https://watchanimeworld.one/genres/action/">Action</a></div>
+<div class="bixbox"><div class="seasons"><a class="active" data-post="123" data-season="1">Season 1</a></div>
+<article class="episodes"><div class="num-epi">1x2</div><h2 class="entry-title">Second</h2><a class="lnk-blk" href="https://watchanimeworld.one/old-show-episode-2/">Watch</a></article>
+<article class="episodes"><div class="num-epi">1x1</div><h2 class="entry-title">First</h2><a class="lnk-blk" href="https://watchanimeworld.one/old-show-episode-1/">Watch</a></article>
+</div></body></html>
+"""
+
+OLD_ARCHIVE_HTML = """
+<article class="bs"><a class="lnk-blk" href="https://watchanimeworld.one/series/old-show/" title="Old Show"><h2 class="entry-title">Old Show</h2></a></article>
+<article class="bs"><a class="lnk-blk" href="https://watchanimeworld.one/movies/old-movie/" title="Old Movie"><h2 class="entry-title">Old Movie</h2></a></article>
+"""
+
+OLD_SEASON_AJAX_HTML = """
+<article class="episodes"><div class="num-epi">1x1</div><h2 class="entry-title">First</h2><a class="lnk-blk" href="https://watchanimeworld.one/old-show-episode-1/">Watch</a></article>
+"""
 
 MASTER = """#EXTM3U
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Hindi",LANGUAGE="hi"
@@ -128,16 +167,103 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(key, "s02e007")
         self.assertEqual(video_id("aw-0042", title, key), "aw-0042-s02e007")
 
+    def test_old_theme_title_page(self):
+        listing = {"url": "https://watchanimeworld.one/series/old-show/", "name": "Old Show", "site_type": "TV"}
+        self.assertEqual(site_theme(OLD_SERIES_HTML), "old")
+        self.assertEqual(parse_old_seasons(OLD_SERIES_HTML), [{"season": 1, "post": "123"}])
+        self.assertEqual([e["episode"] for e in parse_old_episodes(OLD_SERIES_HTML)], [1, 2])
+        title = parse_title_html(OLD_SERIES_HTML, listing, fetch_seasons=False)
+        self.assertEqual(title["type"], "series")
+        self.assertEqual(title["name"], "Old Show")
+        self.assertEqual([v["episode"] for v in title["videos"]], [1, 2])
+        self.assertEqual(title["videos"][0]["url"], "https://watchanimeworld.ro/old-show-episode-1/")
+        self.assertEqual(title["videos"][0]["title"], "First")
+
+    def test_old_theme_archive_cards(self):
+        items = parse_listing_html(OLD_ARCHIVE_HTML)
+        self.assertEqual([item["url"] for item in items], [
+            "https://watchanimeworld.ro/series/old-show/",
+            "https://watchanimeworld.ro/movies/old-movie/",
+        ])
+        self.assertEqual(items[1]["site_type"], "Movie")
+
+    def test_sitemap_title_filter(self):
+        self.assertIsNotNone(_sitemap_title_listing("https://watchanimeworld.ro/one-piece/"))
+        self.assertEqual(_sitemap_title_listing("https://watchanimeworld.ro/one-piece/")["name"], "One Piece")
+        old = _sitemap_title_listing("https://watchanimeworld.one/series/old-show/")
+        self.assertEqual(old["url"], "https://watchanimeworld.ro/series/old-show/")
+        self.assertIsNone(_sitemap_title_listing("https://watchanimeworld.ro/one-piece-season-1-episode-2/"))
+        self.assertIsNone(_sitemap_title_listing("https://watchanimeworld.ro/genres/action/"))
+
+    def test_mirror_urls(self):
+        self.assertTrue(is_mirror_url("https://watchanimeworld.one/series/x/"))
+        self.assertFalse(is_mirror_url("https://example.com/x/"))
+        self.assertEqual(
+            normalize_site_url("https://watchanimeworld.one/series/one-piece/?x=1#top"),
+            "https://watchanimeworld.ro/series/one-piece/",
+        )
+
     def test_player_candidates(self):
         zpp_html = '<iframe src="https://watchanimeworld.ro/wp-json/zpp/v1/play?id=abc123"></iframe>'
         encoded = base64.b64encode(zpp_html.encode()).decode()
+        lang_blob = base64.b64encode(
+            json.dumps([
+                {"language": "Hindi", "link": "https://player.abyssplayer.com/embed/xyz"},
+                {"language": "Tamil", "link": "https://watchanimeworld.one/wp-json/zpp/v1/play?id=xyz789"},
+            ]).encode()
+        ).decode()
         html = f"""
         <iframe src="https://player.nekomux.com/episode/8310"></iframe>
         <option value="{encoded}">Server 2</option>
+        <option value="{lang_blob}">Server 3</option>
         """
         candidates = extract_player_candidates(html)
         self.assertEqual(candidates["nekomux"], ["8310"])
-        self.assertEqual(candidates["zpp"], ["abc123"])
+        self.assertEqual(candidates["zpp"], ["abc123", "xyz789"])
+        self.assertIn("https://player.abyssplayer.com/embed/xyz", candidates["players"])
+
+
+class MirrorTests(unittest.TestCase):
+    def tearDown(self):
+        set_preferred_mirror("")
+        reset_mirror_cache()
+
+    def test_pick_mirror_falls_back_and_caches(self):
+        site = "<html>wp-content " + ("x" * 4000) + "</html>"
+        calls = []
+
+        def fake(url, headers=None, **kwargs):
+            calls.append(url)
+            if url.startswith("https://watchanimeworld.one"):
+                return None
+            if url.startswith("https://watchanimeworld.ro"):
+                return (200, site, "https://watchanimeworld.ro/", {})
+            return (403, "blocked", url, {})
+
+        reset_mirror_cache()
+        with patch("scraper.common.fetch_full", side_effect=fake):
+            self.assertEqual(pick_mirror(log=None), "https://watchanimeworld.ro")
+            self.assertEqual(calls[0], "https://watchanimeworld.one/")
+            self.assertEqual(calls[1], "https://watchanimeworld.ro/")
+            self.assertEqual(pick_mirror(log=None), "https://watchanimeworld.ro")
+            self.assertEqual(len(calls), 2)
+
+    def test_to_mirror_swaps_host(self):
+        site = "<html>wp-content " + ("x" * 4000) + "</html>"
+        reset_mirror_cache()
+        with patch(
+            "scraper.common.fetch_full",
+            return_value=(200, site, "https://watchanimeworld.one/", {}),
+        ):
+            self.assertEqual(
+                to_mirror("https://watchanimeworld.ro/series/one-piece/?a=1"),
+                "https://watchanimeworld.one/series/one-piece/?a=1",
+            )
+
+    def test_preferred_mirror_goes_first(self):
+        set_preferred_mirror("https://watchanimeworld.ro")
+        self.assertEqual(site_theme("<div class='eplister'>"), "new")
+        self.assertEqual(site_theme(OLD_SERIES_HTML), "old")
 
     def test_poster_cdn(self):
         self.assertEqual(
