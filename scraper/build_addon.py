@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import urllib.parse
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -37,10 +38,20 @@ from .common import (
 from .streams import video_id, video_key
 
 MANIFEST_ID = "org.freebuff.animeworld"
-ADDON_VERSION = "1.0.0"
+ADDON_VERSION = "1.1.0"
 TOP_SERIES_GENRES = 12
 TOP_MOVIE_GENRES = 8
 DESCRIPTION_LIMIT = 420
+CATALOG_PAGE_SIZE = 60
+POSTER_CDN = "https://i0.wp.com/"
+
+
+def _poster_url(value) -> str:
+    """Serve site-hosted images through the public WordPress CDN to avoid hotlink blocks."""
+    url = str(value or "").strip()
+    if url.startswith(BASE_URL + "/wp-content/"):
+        return POSTER_CDN + url.split("://", 1)[1]
+    return url
 
 
 def _text(value, limit: int = 0) -> str:
@@ -64,7 +75,7 @@ def _meta_preview(title: dict) -> dict:
         "id": title["id"],
         "type": title["type"],
         "name": title.get("name") or title["id"],
-        "poster": title.get("poster") or "",
+        "poster": _poster_url(title.get("poster")),
         "posterShape": "poster",
     }
     if title.get("description"):
@@ -112,11 +123,11 @@ def _meta_object(title: dict) -> dict:
         "id": title["id"],
         "type": title["type"],
         "name": name,
-        "poster": title.get("poster") or "",
+        "poster": _poster_url(title.get("poster")),
         "posterShape": "poster",
     }
     if title.get("background"):
-        meta["background"] = title["background"]
+        meta["background"] = _poster_url(title["background"])
     if description_parts:
         meta["description"] = "\n\n".join(description_parts)
     genres = _genre_names(title)
@@ -148,7 +159,7 @@ def _meta_object(title: dict) -> dict:
             if video.get("released"):
                 entry["released"] = video["released"] + "T00:00:00.000Z"
             if title.get("poster"):
-                entry["thumbnail"] = title["poster"]
+                entry["thumbnail"] = _poster_url(title["poster"])
             videos.append(entry)
         meta["videos"] = videos
     return meta
@@ -276,7 +287,7 @@ def _genre_catalog_defs(records: list[dict], kind: str, limit: int) -> list[dict
             {
                 "type": kind,
                 "id": f"{SITE_TAG}-{'series' if kind == 'series' else 'movie'}-{slug}",
-                "name": f"{names[slug]} {'Series' if kind == 'series' else 'Movies'}",
+                "name": names[slug],
                 "titles": items,
             }
         )
@@ -289,8 +300,8 @@ def catalog_definitions(records: list[dict]) -> list[dict]:
     all_series = sorted([title for title in listed if title["type"] == "series"], key=_sort_key_name)
     movies = sorted([title for title in listed if title["type"] == "movie"], key=_sort_key_name)
     catalogs = [
-        {"type": "series", "id": f"{SITE_TAG}-latest", "name": "Latest Series", "titles": latest},
-        {"type": "series", "id": f"{SITE_TAG}-series", "name": "All Series", "titles": all_series},
+        {"type": "series", "id": f"{SITE_TAG}-latest", "name": "Latest", "titles": latest},
+        {"type": "series", "id": f"{SITE_TAG}-series", "name": "All", "titles": all_series},
         {"type": "movie", "id": f"{SITE_TAG}-movies", "name": "Movies", "titles": movies},
     ]
     catalogs.extend(_genre_catalog_defs(listed, "series", TOP_SERIES_GENRES))
@@ -298,21 +309,83 @@ def catalog_definitions(records: list[dict]) -> list[dict]:
     return catalogs
 
 
+def _catalog_genres(titles: list[dict]) -> list[str]:
+    names: list[str] = []
+    for title in titles:
+        for name in _genre_names(title):
+            if name not in names:
+                names.append(name)
+    return sorted(names, key=str.lower)
+
+
+def _is_paged(catalog: dict) -> bool:
+    return len(catalog["titles"]) > CATALOG_PAGE_SIZE
+
+
 def manifest_object(catalogs: list[dict]) -> dict:
+    entries: list[dict] = []
+    for cat in catalogs:
+        entry: dict = {"type": cat["type"], "id": cat["id"], "name": cat["name"]}
+        extra: list[dict] = []
+        genres = _catalog_genres(cat["titles"])
+        if genres:
+            extra.append({"name": "genre", "options": genres})
+        if _is_paged(cat):
+            extra.append({"name": "skip"})
+            entry["pageSize"] = CATALOG_PAGE_SIZE
+        if extra:
+            entry["extra"] = extra
+        entries.append(entry)
     return {
         "id": MANIFEST_ID,
         "version": ADDON_VERSION,
         "name": SITE_NAME,
         "description": (
-            "AnimeWorld catalog and streams. Titles use stable site-owned IDs. "
+            "Anime World catalog and streams. Titles use stable site-owned IDs. "
             "Playable HLS links are resolved by GitHub Actions and served as static files."
         ),
         "types": ["series", "movie"],
         "resources": ["catalog", "meta", "stream"],
         "idPrefixes": ["aw-"],
-        "catalogs": [{"type": cat["type"], "id": cat["id"], "name": cat["name"]} for cat in catalogs],
+        "catalogs": entries,
         "behaviorHints": {"configurable": False},
     }
+
+
+def _write_catalog(tmp_dir: Path, catalog: dict) -> int:
+    """Write one catalog as static pages, genre filters and genre+page files.
+
+    Files match the Nuvio/Stremio extra path segment:
+      <id>.json
+      <id>/genre=<Name>.json
+      <id>/skip=<n>.json
+      <id>/genre=<Name>&skip=<n>.json
+    """
+    base = tmp_dir / "catalog" / catalog["type"]
+    cid = catalog["id"]
+    titles = catalog["titles"]
+    paged = _is_paged(catalog)
+    extra_dir = base / cid
+
+    def write(path: Path, items: list[dict]) -> int:
+        write_json(path, {"metas": [_meta_preview(title) for title in items]})
+        return len(items)
+
+    count = write(base / f"{cid}.json", titles[:CATALOG_PAGE_SIZE] if paged else titles)
+    if paged:
+        for skip in range(CATALOG_PAGE_SIZE, len(titles), CATALOG_PAGE_SIZE):
+            write(extra_dir / f"skip={skip}.json", titles[skip : skip + CATALOG_PAGE_SIZE])
+        write(extra_dir / f"skip={len(titles)}.json", [])
+
+    for genre in _catalog_genres(titles):
+        encoded = urllib.parse.quote(genre, safe="")
+        subset = [title for title in titles if genre in _genre_names(title)]
+        write(extra_dir / f"genre={encoded}.json", subset[:CATALOG_PAGE_SIZE] if paged else subset)
+        if paged:
+            for skip in range(CATALOG_PAGE_SIZE, len(subset), CATALOG_PAGE_SIZE):
+                write(extra_dir / f"genre={encoded}&skip={skip}.json", subset[skip : skip + CATALOG_PAGE_SIZE])
+            write(extra_dir / f"genre={encoded}&skip={len(subset)}.json", [])
+    return count
 
 
 def build_addon(
@@ -342,10 +415,7 @@ def build_addon(
 
     catalog_counts: dict[str, int] = {}
     for catalog in catalogs:
-        metas = [_meta_preview(title) for title in catalog["titles"]]
-        path = tmp_dir / "catalog" / catalog["type"] / f"{catalog['id']}.json"
-        write_json(path, {"metas": metas})
-        catalog_counts[catalog["id"]] = len(metas)
+        catalog_counts[catalog["id"]] = _write_catalog(tmp_dir, catalog)
 
     meta_count = 0
     video_count = 0

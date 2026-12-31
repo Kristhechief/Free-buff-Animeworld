@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 BASE_URL = "https://watchanimeworld.ro"
-SITE_NAME = "AnimeWorld"
+SITE_NAME = "Anime World"
 SITE_TAG = "animeworld"
 
 USER_AGENT = (

@@ -1,8 +1,8 @@
 {
   "id": "org.freebuff.animeworld",
-  "version": "1.0.0",
-  "name": "AnimeWorld",
-  "description": "AnimeWorld catalog and streams. Titles use stable site-owned IDs. Playable HLS links are resolved by GitHub Actions and served as static files.",
+  "version": "1.1.0",
+  "name": "Anime World",
+  "description": "Anime World catalog and streams. Titles use stable site-owned IDs. Playable HLS links are resolved by GitHub Actions and served as static files.",
   "types": [
     "series",
     "movie"
@@ -19,117 +19,641 @@
     {
       "type": "series",
       "id": "animeworld-latest",
-      "name": "Latest Series"
+      "name": "Latest",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Hentai",
+            "Horror",
+            "Mahou Shoujo",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series",
-      "name": "All Series"
+      "name": "All",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Hentai",
+            "Horror",
+            "Mahou Shoujo",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movies",
-      "name": "Movies"
+      "name": "Movies",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-action",
-      "name": "Action Series"
+      "name": "Action",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-fantasy",
-      "name": "Fantasy Series"
+      "name": "Fantasy",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mahou Shoujo",
+            "Mecha",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-comedy",
-      "name": "Comedy Series"
+      "name": "Comedy",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mahou Shoujo",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-adventure",
-      "name": "Adventure Series"
+      "name": "Adventure",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-drama",
-      "name": "Drama Series"
+      "name": "Drama",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-romance",
-      "name": "Romance Series"
+      "name": "Romance",
+      "pageSize": 60,
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mahou Shoujo",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "skip"
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-slice-of-life",
-      "name": "Slice of Life Series"
+      "name": "Slice of Life",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-supernatural",
-      "name": "Supernatural Series"
+      "name": "Supernatural",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Supernatural",
+            "Thriller"
+          ]
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-sci-fi",
-      "name": "Sci-Fi Series"
+      "name": "Sci-Fi",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-mystery",
-      "name": "Mystery Series"
+      "name": "Mystery",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Horror",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Supernatural",
+            "Thriller"
+          ]
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-ecchi",
-      "name": "Ecchi Series"
+      "name": "Ecchi",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "series",
       "id": "animeworld-series-psychological",
-      "name": "Psychological Series"
+      "name": "Psychological",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Supernatural",
+            "Thriller"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-action",
-      "name": "Action Movies"
+      "name": "Action",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-adventure",
-      "name": "Adventure Movies"
+      "name": "Adventure",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Mystery",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-fantasy",
-      "name": "Fantasy Movies"
+      "name": "Fantasy",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Horror",
+            "Mystery",
+            "Psychological",
+            "Sci-Fi",
+            "Slice of Life",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-drama",
-      "name": "Drama Movies"
+      "name": "Drama",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Music",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-comedy",
-      "name": "Comedy Movies"
+      "name": "Comedy",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-supernatural",
-      "name": "Supernatural Movies"
+      "name": "Supernatural",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Horror",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-sci-fi",
-      "name": "Sci-Fi Movies"
+      "name": "Sci-Fi",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Fantasy",
+            "Mecha",
+            "Music",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural"
+          ]
+        }
+      ]
     },
     {
       "type": "movie",
       "id": "animeworld-movie-psychological",
-      "name": "Psychological Movies"
+      "name": "Psychological",
+      "extra": [
+        {
+          "name": "genre",
+          "options": [
+            "Action",
+            "Drama",
+            "Fantasy",
+            "Horror",
+            "Mecha",
+            "Mystery",
+            "Psychological",
+            "Sci-Fi",
+            "Supernatural"
+          ]
+        }
+      ]
     }
   ],
   "behaviorHints": {

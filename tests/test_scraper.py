@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scraper.build_addon import build_addon
+from scraper.build_addon import _poster_url, build_addon
 from scraper.catalog import parse_episodes, parse_listing_html, parse_title_html
 from scraper.common import normalize_site_url, parse_show_date, slugify
 from scraper.streams import (
@@ -139,6 +139,13 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(candidates["nekomux"], ["8310"])
         self.assertEqual(candidates["zpp"], ["abc123"])
 
+    def test_poster_cdn(self):
+        self.assertEqual(
+            _poster_url("https://watchanimeworld.ro/wp-content/uploads/a.jpg"),
+            "https://i0.wp.com/watchanimeworld.ro/wp-content/uploads/a.jpg",
+        )
+        self.assertEqual(_poster_url("https://i1.wp.com/x.jpg"), "https://i1.wp.com/x.jpg")
+
     def test_master_parse(self):
         info = parse_master(MASTER)
         self.assertEqual(info["heights"], [1080, 720])
@@ -260,6 +267,16 @@ class BuildTests(unittest.TestCase):
             self.assertIn("animeworld-series", catalog_ids)
             self.assertIn("animeworld-movies", catalog_ids)
             self.assertIn("animeworld-series-action", catalog_ids)
+            self.assertEqual(manifest["name"], "Anime World")
+            latest_entry = next(c for c in manifest["catalogs"] if c["id"] == "animeworld-latest")
+            self.assertEqual(latest_entry["extra"][0]["name"], "genre")
+            self.assertIn("Action", latest_entry["extra"][0]["options"])
+            self.assertNotIn("skip", [e["name"] for e in latest_entry["extra"]])
+            genre_file = addon_dir / "catalog" / "series" / "animeworld-latest" / "genre=Action.json"
+            self.assertEqual(
+                [m["id"] for m in json.loads(genre_file.read_text(encoding="utf-8"))["metas"]],
+                ["aw-0001"],
+            )
 
             latest = json.loads(
                 (addon_dir / "catalog" / "series" / "animeworld-latest.json").read_text(encoding="utf-8")
