@@ -15,7 +15,6 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import urllib.parse
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -378,13 +377,14 @@ def _write_catalog(tmp_dir: Path, catalog: dict) -> int:
         write(extra_dir / f"skip={len(titles)}.json", [])
 
     for genre in _catalog_genres(titles):
-        encoded = urllib.parse.quote(genre, safe="")
+        # Nuvio URL-encodes the genre value (space -> %20); raw GitHub decodes it
+        # back, so the file name must use the plain genre name.
         subset = [title for title in titles if genre in _genre_names(title)]
-        write(extra_dir / f"genre={encoded}.json", subset[:CATALOG_PAGE_SIZE] if paged else subset)
+        write(extra_dir / f"genre={genre}.json", subset[:CATALOG_PAGE_SIZE] if paged else subset)
         if paged:
             for skip in range(CATALOG_PAGE_SIZE, len(subset), CATALOG_PAGE_SIZE):
-                write(extra_dir / f"genre={encoded}&skip={skip}.json", subset[skip : skip + CATALOG_PAGE_SIZE])
-            write(extra_dir / f"genre={encoded}&skip={len(subset)}.json", [])
+                write(extra_dir / f"genre={genre}&skip={skip}.json", subset[skip : skip + CATALOG_PAGE_SIZE])
+            write(extra_dir / f"genre={genre}&skip={len(subset)}.json", [])
     return count
 
 
